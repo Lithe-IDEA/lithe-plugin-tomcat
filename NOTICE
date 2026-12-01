@@ -9,3 +9,15 @@ license in vendor/LICENSE.
 
 The plugin does not include Apache Tomcat. It runs the Tomcat installation the
 user chooses.
+
+The Lithe Store listing icon assets/tomcat.svg is the Apache Tomcat logo from
+Devicon (https://github.com/devicons/devicon, icons/tomcat/tomcat-original.svg
+at revision 32fe1d3b3f36ad11f90ab94f7db59738139c2bf6), Copyright (c) 2015
+konpa, licensed under the MIT License (a copy is in
+assets/LICENSE-devicon-MIT.txt), used unmodified. It uses fills only, which the
+host needs because it tints stroked outlines black. It is not part of the
+plugin package.
+
+Apache Tomcat is a trademark of The Apache Software Foundation. The logo is
+used only to identify Tomcat support; Lithe is not affiliated with the Apache
+Software Foundation.
