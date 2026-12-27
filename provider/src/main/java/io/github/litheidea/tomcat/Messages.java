@@ -27,6 +27,28 @@ final class Messages {
                 : "The chosen directory is not a complete Tomcat installation: bin/bootstrap.jar, bin/tomcat-juli.jar, lib/catalina.jar or conf/web.xml is missing.";
     }
 
+    String conflictingDeployment() {
+        return chinese
+                ? "更新资源需要使用展开的应用。请取消勾选部署 WAR 文件。"
+                : "Updating resources requires an exploded application. Clear Deploy packaged WAR.";
+    }
+
+    String invalidResources() {
+        return chinese
+                ? "更新资源需要模块内的 src/main/webapp 目录。请检查目录位置或关闭此选项。"
+                : "Updating resources requires src/main/webapp inside this module. Check the directory or disable this option.";
+    }
+
+    String invalidPort() {
+        return chinese ? "HTTP 端口应为 1 到 65535 的整数。" : "Enter an HTTP port from 1 to 65535.";
+    }
+
+    String invalidContext() {
+        return chinese
+                ? "应用程序上下文应为 / 或以 / 开头的路径，例如 /shop/api。每段只允许英文字母、数字、点、连字符和下划线。"
+                : "Enter / or a context path such as /shop/api. Use letters A-Z, digits, dots, hyphens and underscores in each segment.";
+    }
+
     String portBusy(int port) {
         return chinese
                 ? "HTTP 端口 " + port + " 已被占用。请停止占用它的程序，或在 Tomcat 设置中换一个端口。"

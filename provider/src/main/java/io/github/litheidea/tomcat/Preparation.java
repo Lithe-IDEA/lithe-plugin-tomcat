@@ -74,8 +74,17 @@ final class Preparation {
         if (module == null || (request.kind != null && !request.kind.equals(module.kind.id))) {
             throw new PluginError("tomcat.run.notWebModule", messages.notWebModule(request.targetName));
         }
-        Path home = home();
-        int port = settings.httpPort;
+        Map<String, Object> deployment = object(params.get("options"));
+        Path home = home(text(deployment.get("applicationServer")));
+        int port = deploymentPort(text(deployment.get("serverPort")));
+        String application = applicationContext(text(deployment.get("applicationContext")), module.contextPath);
+        boolean packaged = module.kind == WebModules.Kind.MAVEN && Boolean.TRUE.equals(deployment.get("packagedWar"));
+        boolean live = Boolean.TRUE.equals(deployment.get("liveResources"))
+                && (module.kind == WebModules.Kind.MAVEN || module.kind == WebModules.Kind.GRADLE);
+        if (live && packaged) {
+            throw new PluginError("tomcat.run.conflictingDeployment", messages.conflictingDeployment());
+        }
+        Path resources = live ? resourceRoot(directory) : null;
         if (inUse(port)) {
             throw new PluginError("tomcat.run.portInUse", messages.portBusy(port));
         }
@@ -84,7 +93,7 @@ final class Preparation {
         Path classes = null;
         switch (module.kind) {
             case MAVEN:
-                docBase = maven(context, instance, directory, module, request, environment);
+                docBase = maven(context, instance, directory, module, request, environment, packaged);
                 break;
             case GRADLE:
                 docBase = gradle(context, instance, directory, module, request, environment);
@@ -96,11 +105,45 @@ final class Preparation {
                 }
                 break;
         }
-        CatalinaBase base = CatalinaBase.write(state, home, request.root + "\n" + projectPath, port, module.contextPath,
-                docBase, classes);
-        context.progress(messages.startingTomcat(module.name, module.contextPath.isEmpty() ? "/" : module.contextPath, port),
+        // Keep JSP compilation state separate for different installations and modes.
+        String key = home + "\n" + request.root + "\n" + projectPath + "\n" + application
+                + "\n" + port + "\n" + packaged + "\n" + live;
+        CatalinaBase base = CatalinaBase.write(state, home, key, port, application, docBase, classes, resources);
+        context.progress(messages.startingTomcat(module.name, application.isEmpty() ? "/" : application, port),
                 null, null);
         return launch(request, home, base.directory);
+    }
+
+    private int deploymentPort(String value) {
+        if (value == null || value.isEmpty()) {
+            return settings.httpPort;
+        }
+        if (value.matches("[0-9]{1,5}")) {
+            int port = Integer.parseInt(value);
+            if (port > 0 && port <= 65535) {
+                return port;
+            }
+        }
+        throw new PluginError("tomcat.run.invalidPort", messages.invalidPort());
+    }
+
+    private String applicationContext(String value, String fallback) {
+        if (value == null || value.isEmpty()) {
+            return fallback;
+        }
+        if (value.equals("/")) {
+            return "";
+        }
+        // Tomcat translates path separators to # and reserves ROOT for the root app.
+        if (value.startsWith("/") && value.length() <= 200 && !value.equalsIgnoreCase("/ROOT")) {
+            for (String segment : value.substring(1).split("/", -1)) {
+                if (!segment.matches("[a-zA-Z0-9_.-]+") || segment.equals(".") || segment.equals("..")) {
+                    throw new PluginError("tomcat.run.invalidContext", messages.invalidContext());
+                }
+            }
+            return value;
+        }
+        throw new PluginError("tomcat.run.invalidContext", messages.invalidContext());
     }
 
     /** The launch plan; {@code catalina.sh run} with the same system properties. */
@@ -144,9 +187,19 @@ final class Preparation {
         return plan;
     }
 
-    /** The Tomcat installation: the setting, otherwise {@code CATALINA_HOME}. */
-    Path home() {
-        String chosen = settings.tomcatHome.trim();
+    /** Only expose a conventional resource directory inside this module, on explicit opt-in. */
+    private Path resourceRoot(Path directory) throws IOException {
+        Path root = directory.resolve("src/main/webapp");
+        Path expected = directory.toRealPath().resolve("src/main/webapp");
+        if (!Files.isDirectory(root) || !root.toRealPath().equals(expected)) {
+            throw new PluginError("tomcat.run.invalidResources", messages.invalidResources());
+        }
+        return expected;
+    }
+
+    /** A per-run installation can override the setting and {@code CATALINA_HOME}. */
+    private Path home(String override) {
+        String chosen = override == null ? settings.tomcatHome.trim() : override;
         if (chosen.isEmpty()) {
             String variable = System.getenv("CATALINA_HOME");
             chosen = variable == null ? "" : variable.trim();
@@ -156,7 +209,11 @@ final class Preparation {
         }
         Path home;
         try {
-            home = Paths.get(chosen).toAbsolutePath().normalize();
+            Path path = Paths.get(chosen);
+            if (override != null && !path.isAbsolute()) {
+                throw new PluginError("tomcat.run.invalidHome", messages.invalidHome());
+            }
+            home = path.toAbsolutePath().normalize();
         } catch (java.nio.file.InvalidPathException invalid) {
             throw new PluginError("tomcat.run.invalidHome", messages.invalidHome());
         }
@@ -189,12 +246,12 @@ final class Preparation {
 
     /**
      * Builds a Maven {@code war} module with {@code package -DskipTests} and
-     * returns the exploded application Maven writes next to the WAR. A
+     * prefers the exploded application unless the run requests the archive. A
      * module of a reactor builds from the reactor root with {@code -pl -am},
      * so the modules it depends on are built first.
      */
     private Path maven(CallContext context, Path instance, Path directory, WebModules.Module module, Request request,
-            Map<String, String> environment) throws Exception {
+            Map<String, String> environment, boolean packaged) throws Exception {
         Path root = mavenRoot(instance, directory);
         boolean windows = File.separatorChar == '\\';
         List<String> command = new ArrayList<>();
@@ -213,7 +270,7 @@ final class Preparation {
         Path war = singleWar(directory.resolve("target"), "Maven");
         String name = war.getFileName().toString();
         Path exploded = war.resolveSibling(name.substring(0, name.length() - ".war".length()));
-        return Files.isDirectory(exploded.resolve("WEB-INF")) ? exploded : war;
+        return !packaged && Files.isDirectory(exploded.resolve("WEB-INF")) ? exploded : war;
     }
 
     /** Builds a Gradle {@code war} module with its {@code war} task and returns the WAR. */

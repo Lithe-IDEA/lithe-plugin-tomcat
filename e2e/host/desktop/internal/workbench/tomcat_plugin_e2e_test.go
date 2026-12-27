@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -208,6 +209,33 @@ func TestTomcatPluginRunsAWebModule(t *testing.T) {
 	homeBefore := packageDigest(t, inputs.home)
 	p, installed, before, id, _, port := openTomcatProject(t, h, inputs)
 
+	// Exercise the same local override the deployment editor saves. The
+	// debugger test below still uses the server defaults and WTP context.
+	overridePort := tomcatFreePort(t)
+	options, err := json.Marshal(core.ProviderRunOptionsSnapshot{
+		RuntimeArguments: []string{}, Tools: map[string]map[string]string{},
+		Options: map[string]json.RawMessage{
+			"serverPort":         json.RawMessage(strconv.Quote(strconv.Itoa(overridePort))),
+			"applicationContext": json.RawMessage(`"/shop/checkout"`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.app.saveRunConfigOptions(t.Context(), core.RunOptionsEdit{
+		Root: p.root, Scope: "local", ConfigurationID: id, ProviderRunOptions: options, Environment: map[string]string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	previous := p.runConfigs.generation
+	h.app.post(func(a *App) { a.refreshRunConfigurations(p) })
+	awaitStateWithin(t, h, 30*time.Second, "saved deployment", func() bool {
+		return p.runConfigs.generation > previous && p.runConfigsSettled()
+	})
+	if p.runConfigs.configuration(id) == nil || p.runConfigs.failure != "" {
+		t.Fatalf("deployment configuration unavailable: %s", p.runConfigs.failure)
+	}
+
 	var op *buildOperation
 	var startErr error
 	h.app.post(func(a *App) { op, startErr = a.startRunConfiguration(p, id) })
@@ -222,7 +250,7 @@ func TestTomcatPluginRunsAWebModule(t *testing.T) {
 		}
 	})
 
-	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/eclipse/demo/"
+	url := "http://127.0.0.1:" + strconv.Itoa(overridePort) + "/shop/checkout/"
 	answers := make(chan string, 1)
 	go func() {
 		body, err := getText(url, 3*time.Minute)
@@ -259,6 +287,7 @@ func TestTomcatPluginRunsAWebModule(t *testing.T) {
 	h.app.post(func(a *App) { a.stopBuildOperation(p) })
 	awaitStateWithin(t, h, time.Minute, "the stopped run", func() bool { return !p.build.active() })
 	assertPortFree(t, port)
+	assertPortFree(t, overridePort)
 
 	h.app.closeProject()
 	awaitStateWithin(t, h, 30*time.Second, "the closed project", func() bool { return h.app.project == nil })
@@ -289,7 +318,7 @@ func TestTomcatPluginDebugsAWebModule(t *testing.T) {
 				text = console()
 			}
 			t.Logf("build status %q, debug state %q status %q failure %q, notice %q, debug output:\n%s\nrun console:\n%s",
-				p.build.status, p.debug.state, p.debug.status, p.debug.failure, lastNotice(h), strings.Join(p.debug.output, ""), text)
+				p.build.status, p.debug.state, p.debug.status, p.debug.failure, lastNotice(h), debugConsoleText(p), text)
 		}
 	})
 

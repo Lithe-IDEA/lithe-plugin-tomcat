@@ -7,7 +7,8 @@
   "requires": {
     "buildSystems": 0,
     "buildProviders": 0,
-    "settings": 0
+    "settings": 0,
+    "projectGenerators": 0
   },
   "requiresTools": [
     "java"
@@ -19,7 +20,8 @@
   },
   "permissions": [
     "process.build",
-    "languageServer.launch"
+    "languageServer.launch",
+    "project.generate"
   ],
   "activationEvents": [
     "onBuildSystem:tomcat"
@@ -95,6 +97,53 @@
           }
         ]
       },
+      "options": [
+        {
+          "id": "applicationServer",
+          "displayName": "Application server",
+          "description": "Select a Tomcat installation for this configuration. Leave empty to use Tomcat settings or CATALINA_HOME.",
+          "kind": "directory",
+          "environment": {
+            "LITHE_TOMCAT_INSTALLATION": "${value}"
+          }
+        },
+        {
+          "id": "serverPort",
+          "displayName": "HTTP port override",
+          "description": "Override the Tomcat HTTP port for this run. Leave empty to use the port in Tomcat settings.",
+          "kind": "text",
+          "environment": {
+            "LITHE_TOMCAT_PORT": "${value}"
+          }
+        },
+        {
+          "id": "applicationContext",
+          "displayName": "Application context",
+          "description": "Use / for the root or a path such as /shop/api. Leave empty to use the module's context.",
+          "kind": "text",
+          "environment": {
+            "LITHE_TOMCAT_CONTEXT": "${value}"
+          }
+        },
+        {
+          "id": "packagedWar",
+          "displayName": "Deploy packaged WAR (Maven)",
+          "description": "Deploy the WAR file even when Maven also generated an exploded web directory. Gradle always uses the WAR. Plain web and Eclipse projects run in place.",
+          "kind": "boolean",
+          "environment": {
+            "LITHE_TOMCAT_WAR": "true"
+          }
+        },
+        {
+          "id": "liveResources",
+          "displayName": "Update resources on save",
+          "description": "Serve JSP and static files directly from src/main/webapp. Includes files omitted by the build. Do not use with packaged Maven WAR.",
+          "kind": "boolean",
+          "environment": {
+            "LITHE_TOMCAT_UPDATE_RESOURCES": "true"
+          }
+        }
+      ],
       "provider": {
         "launch": {
           "kind": "runtime",
@@ -121,6 +170,18 @@
           "id": "tomcat",
           "source": "provider",
           "name": "Run on Tomcat",
+          "editor": {
+            "displayName": "Tomcat Server",
+            "runtimeArgumentsTitle": "VM options",
+            "optionsTab": "Deployment",
+            "configurationTab": "Server",
+            "configurationOptions": [
+              "applicationServer",
+              "serverPort",
+              "liveResources"
+            ],
+            "hideProgramArguments": true
+          },
           "fromTargets": {
             "tags": [
               "web-application"
@@ -141,6 +202,142 @@
           "web.xml"
         ]
       }
+    }
+  ],
+  "projectGenerators": [
+    {
+      "id": "servlet-web",
+      "displayName": "Jakarta EE",
+      "description": "A Servlet Web application for Tomcat 10.1 or Tomcat 9.",
+      "section": "generator",
+      "order": 30,
+      "fields": [
+        {
+          "id": "type",
+          "type": "enum",
+          "title": "Build system",
+          "presentation": "segmented",
+          "default": "maven",
+          "options": [
+            {
+              "value": "maven",
+              "title": "Maven"
+            },
+            {
+              "value": "gradle",
+              "title": "Gradle - Groovy"
+            },
+            {
+              "value": "gradle-kotlin",
+              "title": "Gradle - Kotlin"
+            }
+          ]
+        },
+        {
+          "id": "jdk",
+          "type": "tool",
+          "title": "JDK",
+          "tool": "java",
+          "minimumVersion": "11",
+          "pinAs": "project"
+        },
+        {
+          "id": "api",
+          "type": "enum",
+          "title": "Version",
+          "presentation": "segmented",
+          "default": "jakarta",
+          "options": [
+            {
+              "value": "jakarta",
+              "title": "Jakarta EE 10"
+            },
+            {
+              "value": "javax",
+              "title": "Java EE 8"
+            }
+          ],
+          "description": "Choose Jakarta EE 10 for Tomcat 10.1 or Java EE 8 for Tomcat 9."
+        },
+        {
+          "id": "groupId",
+          "type": "text",
+          "title": "GroupId",
+          "description": "Usually the reversed domain name of your organization, such as com.example.",
+          "default": "org.example",
+          "pattern": "[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*",
+          "maxLength": 200
+        },
+        {
+          "id": "artifactId",
+          "type": "text",
+          "title": "ArtifactId",
+          "description": "The name of the artifact the build produces.",
+          "default": "${project.name}",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "maxLength": 200
+        }
+      ],
+      "requirements": [
+        {
+          "languageID": "java"
+        },
+        {
+          "buildSystemID": "maven",
+          "when": {
+            "field": "type",
+            "equals": "maven"
+          }
+        },
+        {
+          "buildSystemID": "gradle",
+          "when": {
+            "field": "type",
+            "oneOf": [
+              "gradle",
+              "gradle-kotlin"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "kind": "files",
+          "source": "templates/web"
+        },
+        {
+          "kind": "files",
+          "source": "templates/servlet",
+          "target": "src/main/java/${field.groupId|package|path}"
+        },
+        {
+          "kind": "files",
+          "source": "templates/maven",
+          "when": {
+            "field": "type",
+            "equals": "maven"
+          }
+        },
+        {
+          "kind": "files",
+          "source": "templates/gradle",
+          "when": {
+            "field": "type",
+            "equals": "gradle"
+          }
+        },
+        {
+          "kind": "files",
+          "source": "templates/gradle-kotlin",
+          "when": {
+            "field": "type",
+            "equals": "gradle-kotlin"
+          }
+        }
+      ],
+      "openFiles": [
+        "src/main/java/${field.groupId|package|path}/HelloServlet.java"
+      ]
     }
   ]
 }

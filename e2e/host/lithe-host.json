@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/1lck/Lithe-IDEA.git",
-  "revision": "c47ae0496a1b7cde7c016a9b40a10c2ff54fdaac",
+  "revision": "741f46eb8c1fbae2ce9dc115815ad75cf903e8e2",
   "packages": {
-    "./internal/workbench": "^TestTomcatPlugin(RunsAWebModule|DebugsAWebModule)$"
+    "./internal/workbench": "^TestTomcatPlugin(RunsAWebModule|DebugsAWebModule|GeneratesServletProjects)$"
   },
   "requiredEnvironment": {
     "LITHE_TEST_TOMCAT_PLUGIN_ARCHIVE": "tomcat-<version>-darwin.zip to install, for example dist/tomcat-0.0.1-darwin.zip",

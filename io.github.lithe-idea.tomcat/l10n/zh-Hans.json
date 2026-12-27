@@ -1,5 +1,35 @@
 {
   "$schema": "https://raw.githubusercontent.com/Lithe-IDEA/Lithe-core-rust/main/shared/plugins/contract/v1/plugin-l10n.schema.json",
+  "buildRunEditors": {
+    "tomcat": {
+      "tomcat": {
+        "runtimeArgumentsTitle": "VM 选项",
+        "displayName": "Tomcat 服务器",
+        "optionsTab": "部署",
+        "configurationTab": "服务器"
+      }
+    }
+  },
+  "projectGenerators": {
+    "servlet-web": {
+      "description": "创建包含 Servlet 的 Web 应用，可部署到 Tomcat 10.1 或 Tomcat 9。",
+      "fields": {
+        "type": {
+          "title": "构建系统"
+        },
+        "api": {
+          "title": "版本",
+          "description": "使用 Tomcat 10.1 时选择 Jakarta EE 10，使用 Tomcat 9 时选择 Java EE 8。"
+        },
+        "groupId": {
+          "description": "通常使用组织域名的倒序形式，例如 com.example。"
+        },
+        "artifactId": {
+          "description": "构建生成的制品名称。"
+        }
+      }
+    }
+  },
   "settings": {
     "tomcatHome": {
       "title": "Tomcat 安装目录",
@@ -23,6 +53,30 @@
         "应用服务器",
         "容器"
       ]
+    }
+  },
+  "buildOptions": {
+    "tomcat": {
+      "serverPort": {
+        "displayName": "覆盖 HTTP 端口",
+        "description": "指定本次运行使用的 HTTP 端口。留空时使用 Tomcat 设置中的端口。"
+      },
+      "applicationContext": {
+        "displayName": "应用程序上下文",
+        "description": "填写 / 部署到根路径，或填写 /shop/api 等路径。留空时使用模块的上下文路径。"
+      },
+      "packagedWar": {
+        "displayName": "部署 WAR 文件（Maven）",
+        "description": "即使 Maven 生成了展开的应用目录也使用 WAR 文件。Gradle 始终使用 WAR，普通 Web 和 Eclipse 项目原地运行。"
+      },
+      "applicationServer": {
+        "displayName": "应用服务器",
+        "description": "为此运行配置选择 Tomcat 安装目录。留空时使用 Tomcat 设置或 CATALINA_HOME。"
+      },
+      "liveResources": {
+        "displayName": "保存时更新资源",
+        "description": "从 src/main/webapp 直接读取 JSP 和静态文件，也会包含构建时排除的资源。不能与 Maven 部署 WAR 文件同时使用。"
+      }
     }
   }
 }
