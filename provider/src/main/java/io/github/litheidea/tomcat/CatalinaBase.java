@@ -50,7 +50,7 @@ final class CatalinaBase {
     }
 
     static CatalinaBase write(Path state, Path home, String key, int httpPort, String contextPath,
-            Path docBase, Path classes) throws IOException {
+            Path docBase, Path classes, Path resources) throws IOException {
         Path base = state.resolve("bases").resolve(hash(key));
         Path conf = base.resolve("conf");
         Files.createDirectories(conf);
@@ -72,7 +72,7 @@ final class CatalinaBase {
         writeText(conf.resolve("logging.properties"), LOGGING);
         Path contexts = conf.resolve("Catalina").resolve("localhost");
         Files.createDirectories(contexts);
-        writeText(contexts.resolve(contextFileName(contextPath) + ".xml"), contextXml(docBase, classes));
+        writeText(contexts.resolve(contextFileName(contextPath) + ".xml"), contextXml(docBase, classes, resources));
         return new CatalinaBase(base);
     }
 
@@ -99,22 +99,34 @@ final class CatalinaBase {
      * {@code /WEB-INF/classes} ahead of the application's own, with class
      * reloading on, as Eclipse WTP serves a Dynamic Web Project.
      */
-    static String contextXml(Path docBase, Path classes) {
+    static String contextXml(Path docBase, Path classes, Path resources) {
         StringBuilder xml = new StringBuilder();
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<Context docBase=\"").append(attribute(docBase.toString())).append('"');
-        if (classes == null) {
+        if (classes == null && resources == null) {
             xml.append(" />\n");
             return xml.toString();
         }
-        xml.append(" reloadable=\"true\">\n");
-        xml.append("  <Resources>\n");
-        xml.append("    <PreResources className=\"org.apache.catalina.webresources.DirResourceSet\"\n");
-        xml.append("                  base=\"").append(attribute(classes.toString())).append("\"\n");
-        xml.append("                  webAppMount=\"/WEB-INF/classes\" />\n");
+        if (classes != null) {
+            xml.append(" reloadable=\"true\"");
+        }
+        xml.append(">\n");
+        xml.append(resources == null ? "  <Resources>\n" : "  <Resources cachingAllowed=\"false\">\n");
+        if (classes != null) {
+            mount(xml, classes, "/WEB-INF/classes");
+        }
+        if (resources != null) {
+            mount(xml, resources, "/");
+        }
         xml.append("  </Resources>\n");
         xml.append("</Context>\n");
         return xml.toString();
+    }
+
+    private static void mount(StringBuilder xml, Path directory, String path) {
+        xml.append("    <PreResources className=\"org.apache.catalina.webresources.DirResourceSet\"\n");
+        xml.append("                  base=\"").append(attribute(directory.toString())).append("\"\n");
+        xml.append("                  webAppMount=\"").append(path).append("\" />\n");
     }
 
     /** {@code ROOT} for the root context, otherwise the path with {@code #} for {@code /}. */

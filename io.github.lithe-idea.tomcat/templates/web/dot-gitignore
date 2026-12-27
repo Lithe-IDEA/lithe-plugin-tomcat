@@ -1,0 +1,7 @@
+/.idea/
+/.lithe/
+*.iml
+/target/
+/.gradle/
+/build/
+/out/

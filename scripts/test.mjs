@@ -220,8 +220,8 @@ async function suite(home, signal) {
   const client = new BackendClient({ jar: providerJar, state, env: environment, timeoutMs: BUILD_MS });
   const servers = [];
   let operation = 0;
-  const prepare = (root, project, target, launchOptions = {}) => client.request("lithe/build/prepareRun", {
-    operationID: `run-${++operation}`, buildSystemID: "tomcat", root, options: {}, optionArguments: [], environment: {},
+  const prepare = (root, project, target, launchOptions = {}, options = {}) => client.request("lithe/build/prepareRun", {
+    operationID: `run-${++operation}`, buildSystemID: "tomcat", root, options, optionArguments: [], environment: {},
     run: "tomcat", project: { name: target.name, path: project }, target, userArguments: [],
     launchOptions: { execution: "service", runtimeArguments: [], arguments: [], environment: {}, ...launchOptions },
   });
@@ -282,6 +282,50 @@ async function suite(home, signal) {
       assert.ok(!existsSync(join(base, "logs")) || readdirSync(join(base, "logs")).length === 0, "Tomcat writes no log files into the state");
     });
 
+    await check(`[${version}] a separate deployment uses the requested port, context and packaged WAR`, async () => {
+      const selected = await freePort();
+      const plan = await prepare("maven", "maven/web", target("maven"), {}, {
+        serverPort: String(selected), applicationContext: "/shop/api", packagedWar: true,
+      });
+      const base = plan.arguments.find((arg) => arg.startsWith("-Dcatalina.base=")).slice("-Dcatalina.base=".length);
+      const descriptors = join(base, "conf", "Catalina", "localhost");
+      assert.deepEqual(readdirSync(descriptors), ["shop#api.xml"]);
+      assert.match(readFileSync(join(descriptors, "shop#api.xml"), "utf8"), /shop-1\.0\.war"/);
+      const server = await serve(plan);
+      try {
+        await waitFor("custom deployment", START_MS, async () => {
+          const response = await get(`http://127.0.0.1:${selected}/shop/api/`);
+          return response.status === 200 && response.body.trim() === "Hello from the Maven reactor" ? true : undefined;
+        });
+      } finally {
+        await server.stop();
+      }
+    });
+    await check(`[${version}] root context and invalid deployment overrides`, async () => {
+      const deploy = (options) => prepare("wtp", "wtp", target("wtp"), {}, options);
+      const root = await deploy({ applicationContext: "/", applicationServer: home });
+      assert.ok(root.arguments.includes(`-Dcatalina.home=${home}`));
+      await assert.rejects(deploy({ applicationServer: state }), /Tomcat installation/);
+      await assert.rejects(deploy({ applicationServer: "relative" }), /Tomcat installation/);
+      await assert.rejects(prepare("maven", "maven/web", target("maven"), {}, {
+        liveResources: true, packagedWar: true,
+      }), /packaged WAR/);
+      const base = root.arguments.find((arg) => arg.startsWith("-Dcatalina.base=")).slice("-Dcatalina.base=".length);
+      assert.deepEqual(readdirSync(join(base, "conf", "Catalina", "localhost")), ["ROOT.xml"]);
+      const noWeb = join(workspace, "no-web");
+      mkdirSync(noWeb, { recursive: true });
+      writeFileSync(join(noWeb, "build.gradle"), "plugins {\n    id 'war'\n}\n");
+      await assert.rejects(prepare("no-web", "no-web", target("gradle-app"), {}, {
+        liveResources: true,
+      }), /src\/main\/webapp/);
+      for (const applicationContext of ["no-slash", "/a//b", "/../app", "/.", "/x#y", "/ROOT"]) {
+        await assert.rejects(deploy({ applicationContext }), /context path/);
+      }
+      for (const serverPort of ["0", "65536", "12x", "-1"]) {
+        await assert.rejects(deploy({ serverPort }), /HTTP port/);
+      }
+    });
+
     const wtp = await report.step(`[${version}] prepare the Eclipse Dynamic Web Project`, () => prepare("wtp", "wtp", target("wtp")));
     await check(`[${version}] the Eclipse project is served in place with its output folder, and a JSP edit needs no deployment`, async () => {
       const server = await serve(wtp);
@@ -309,6 +353,31 @@ async function suite(home, signal) {
       assert.equal(await page(server, "/gradle-app/"), "Hello from a Gradle WAR");
       await server.stop();
     });
+
+    for (const [root, project, endpoint, path] of [
+      ["maven", "maven/web", "/shop/", "index.jsp"],
+      ["gradle-app", "gradle-app", "/gradle-app/", "index.html"],
+    ]) {
+      await check(`[${version}] ${root} serves saved resources without a restart`, async () => {
+        const source = join(workspace, project, "src", "main", "webapp", path);
+        const contents = readFileSync(source, "utf8");
+        const plan = await prepare(root, project, target(root), {}, { liveResources: true });
+        const server = await serve(plan);
+        try {
+          assert.match(await page(server, endpoint), /Hello from/);
+          const marker = `saved from ${root}`;
+          writeFileSync(source, marker + " " + contents);
+          await waitFor("updated web resource", 30_000, async () => {
+            const response = await get(`http://127.0.0.1:${port}${endpoint}`);
+            return response.status === 200 && response.body.trim().includes(marker) ? true : undefined;
+          });
+          assert.equal(server.child.exitCode, null);
+        } finally {
+          writeFileSync(source, contents);
+          await server.stop();
+        }
+      });
+    }
 
     await check(`[${version}] a debug run suspends Tomcat until a debugger attaches on the host's port`, async () => {
       const debugPort = await freePort();
@@ -348,7 +417,9 @@ async function suite(home, signal) {
         && (fact.kind === "operationFinished" || fact.kind === "operationFailed"));
       assert.equal(facts.length, operation, JSON.stringify(facts));
       assert.deepEqual([...new Set(facts.filter((fact) => fact.kind === "operationFailed").map((fact) => fact.code))].sort(),
-        ["tomcat.run.notWebModule", "tomcat.run.portInUse", "tomcat.run.unsupportedArguments"]);
+        ["tomcat.run.conflictingDeployment", "tomcat.run.invalidContext", "tomcat.run.invalidHome",
+          "tomcat.run.invalidPort", "tomcat.run.invalidResources", "tomcat.run.notWebModule",
+          "tomcat.run.portInUse", "tomcat.run.unsupportedArguments"]);
       for (const fact of client.diagnostics) {
         assert.ok(!JSON.stringify(fact).includes(workspace), "log facts carry no paths");
       }

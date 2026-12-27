@@ -11,7 +11,13 @@ Tomcat 进程由 Lithe 启动、停止和调试，插件只负责准备启动计
 > workspace state; the Tomcat installation, the workspace and the plugin package are only read.
 
 > **兼容性**：按插件契约 v0（`schemaVersion: 0`、`pluginAPIVersion: 0`）编写，需要支持 `buildSystems 0`、
-> `buildProviders 0` 和 `settings 0` 的 Lithe 桌面端。插件不带 Tomcat，运行用户自己安装的 Tomcat。
+> `buildProviders 0`、`projectGenerators 0` 和 `settings 0` 的 Lithe 桌面端。插件不带 Tomcat，运行用户自己安装的 Tomcat。
+
+## 新建 Servlet Web 应用
+
+安装 Java、本插件和要用的 Maven 或 Gradle 插件，在新建项目中选择 **Jakarta EE**。选择 Maven、Gradle Groovy 或 Gradle Kotlin，指定 JDK 11 或更高版本，填写 GroupId 和 ArtifactId。
+Tomcat 10.1 选 Jakarta EE 10（Servlet 6），Tomcat 9 选 Java EE 8（Servlet 4）。首次构建需要下载 Servlet API，运行时由容器提供。
+启动 Web 模块后，打开应用首页（`index.jsp`），点击 Hello Servlet 访问 `/hello`。
 
 ## 功能
 
@@ -32,6 +38,13 @@ Tomcat 进程由 Lithe 启动、停止和调试，插件只负责准备启动计
 | --- | --- |
 | Tomcat 安装目录 | 运行用的 Tomcat（CATALINA_HOME）。留空时使用环境变量 `CATALINA_HOME`。必须包含 `bin/bootstrap.jar`、`bin/tomcat-juli.jar`、`lib/catalina.jar` 和 `conf/web.xml` |
 | HTTP 端口 | Tomcat 在 `127.0.0.1` 上监听的端口，默认 8080，可按项目覆盖。运行前会检查端口是否被占用 |
+
+在“编辑配置”里选中 Web 模块的 Run on Tomcat，按需要调整两个选项卡。
+
+- **服务器** 可以指定该配置的 Tomcat 安装目录和 HTTP 端口。留空时沿用插件设置和环境变量。勾选“保存时更新资源”后，Maven 和 Gradle 项目直接读取 `src/main/webapp` 中的 JSP 和静态文件，保存后刷新浏览器即可查看。仅在本地开发时启用，这也会公开构建时排除的资源。Java 类更新需要重新构建和启动。
+- **部署** 可以设置应用程序上下文，如 `/shop/api`，根路径填 `/`，留空时沿用模块路径。Maven 默认优先使用展开目录，勾选“部署 WAR 文件”可改用归档，需先关闭“保存时更新资源”。Gradle 始终使用 WAR，启用资源更新时由源文件覆盖对应资源。
+
+更换服务器、端口、上下文或部署方式时使用独立的服务器状态目录。修改的部署选项在下次启动时生效。
 
 运行配置里的“VM 选项”和环境变量会传给 Tomcat 的 JVM。Tomcat 运行不接受程序参数，填写时运行会报错，而不是被悄悄忽略。
 
@@ -65,7 +78,7 @@ Tomcat 进程由 Lithe 启动、停止和调试，插件只负责准备启动计
 | 操作 | 成功 | 失败（ERROR） | 降级（WARN） |
 | --- | --- | --- | --- |
 | `lithe/build/model` 读取模块 | 不记录（被监视的文件一改就重新读取，属于高频读取） | SDK 记录真实失败，类别 `tomcat.invalidRoot` 或 `internal_error` | `buildFileUnreadable`（构建文件存在但读不了或无法解析，按次数记一次）；`webModuleScanTruncated`（目录数超过上限，模型不完整） |
-| `lithe/build/prepareRun` 准备运行 | INFO（SDK 记录一次） | `tomcat.run.noHome`、`invalidHome`、`portInUse`、`notWebModule`、`buildFailed`、`noTool`、`noArtifact`、`unsupportedArguments`、`invalidProject`、`invalidDebug` | `buildFileUnreadable` |
+| `lithe/build/prepareRun` 准备运行 | INFO（SDK 记录一次） | `tomcat.run.noHome`、`invalidHome`、`invalidResources`、`conflictingDeployment`、`portInUse`、`notWebModule`、`buildFailed`、`noTool`、`noArtifact`、`unsupportedArguments`、`invalidProject`、`invalidDebug` | `buildFileUnreadable` |
 
 取消运行准备不记录失败。日志只带类别和计数，不含路径、命令输出或用户输入；返回给用户的错误提示也不含路径。
 运行失败时 Lithe 显示提供者的错误提示（需要包含 [1lck/Lithe-IDEA#2143](https://github.com/1lck/Lithe-IDEA/issues/2143)
