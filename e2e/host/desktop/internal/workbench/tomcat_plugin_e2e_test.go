@@ -318,7 +318,7 @@ func TestTomcatPluginDebugsAWebModule(t *testing.T) {
 				text = console()
 			}
 			t.Logf("build status %q, debug state %q status %q failure %q, notice %q, debug output:\n%s\nrun console:\n%s",
-				p.build.status, p.debug.state, p.debug.status, p.debug.failure, lastNotice(h), strings.Join(p.debug.output, ""), text)
+				p.build.status, p.debug.state, p.debug.status, p.debug.failure, lastNotice(h), debugConsoleText(p), text)
 		}
 	})
 

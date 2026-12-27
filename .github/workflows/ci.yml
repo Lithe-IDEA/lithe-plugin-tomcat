@@ -142,7 +142,7 @@ jobs:
           export JDTLS_HOME="$jdtls"
           export LITHE_TEST_TOMCAT_HOME="$PWD/.artifacts/tomcat/apache-tomcat-10.1.62"
           java -version
-          node scripts/e2e-host.mjs
+          LITHE_CORE_REVISION=pinned node scripts/e2e-host.mjs
 
   # The Windows archive built above runs every Web module through mvn.cmd and
   # gradle.bat, on the same Tomcat versions.

@@ -175,7 +175,7 @@ func saveGlobalPluginSettings(t *testing.T, h *harness, instance *buildInstance,
 	if err != nil || !result.Committed {
 		t.Fatalf("save the plugin settings: committed=%v err=%v", result.Committed, err)
 	}
-	h.app.applyPluginSettingsEffects(core.PluginSettingsOwner{PluginID: instance.PluginID, Version: instance.Version}, result.Effects)
+	h.app.applyPluginSettingsEffects(core.PluginSettingsOwner{PluginID: instance.PluginID, Version: instance.Version}, core.SettingsDelivery{Effects: result.Effects})
 }
 
 // writePluginFixture writes files (relative path to content) below root.
