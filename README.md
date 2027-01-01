@@ -102,6 +102,8 @@ node scripts/test/fetch-tomcat.mjs # 下载 test/tomcat-versions.json 固定的 
 node scripts/test.mjs             # 用真实 Tomcat 运行端到端测试
 ```
 
+CI 在 ARM64 Ubuntu 上用 JDK 17 编译一次提供者，两个 JDK 版本、Windows 与宿主测试都复用这批 ZIP。
+
 `scripts/test.mjs` 对每个 Tomcat（默认 `.artifacts/tomcat/apache-tomcat-*`，或 `LITHE_TEST_TOMCAT_HOMES`）
 以 Lithe 的方式启动打包后的提供者，读取 `test/fixtures/workspace/` 中四个实例的模型，准备并启动每个模块，通过
 HTTP 读取页面；同时检查调试启动（JDWP 握手）、端口占用、程序参数和过期目标的报错、修改 JSP 后无需重新部署、
